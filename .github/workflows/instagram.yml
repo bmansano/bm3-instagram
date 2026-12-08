@@ -1,0 +1,43 @@
+name: Instagram
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # GitHub may start a scheduled run a few minutes late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instagram          # never two runs at once (the site also refuses a second post of the same item)
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Restore the F1 results state (race of the day, names, sessions already queued)
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: f1-state-${{ github.run_id }}
+          restore-keys: f1-state-
+      - name: Post what is missing
+        run: python tools/ig_auto.py
+        env:
+          BM3_WRITER_TOKEN: ${{ secrets.BM3_WRITER_TOKEN }}
+          BM3_IG_DIR: logs
+          BM3_IG_STATE: state
+      - name: Save the F1 results state
+        if: always() && hashFiles('state/f1_state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: f1-state-${{ github.run_id }}
