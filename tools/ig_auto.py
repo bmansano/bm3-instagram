@@ -458,10 +458,12 @@ def main():
     token = (os.environ.get('BM3_WRITER_TOKEN') or open(TOKEN_FILE, encoding='utf-8').read()).strip()
     os.makedirs(LOG_DIR, exist_ok=True)
     try:  # new F1 session classifications become Stories items first (tools/f1_results.py)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # (found even when Python runs isolated)
         import f1_results
         f1_results.run(token, dry=dry, log=log)
     except Exception as e:
         log('results check failed:', repr(e))
+    posted = set()  # feed posts made in this run: the site's list can lag ~1 min (KV), so pass 2 must not post them again
     for _ in range(2):  # pass 2 = the Stories frames of the posts made in pass 1
         st, body = call('/api/writer/ig/todo', token)
         if st != 200:
@@ -471,6 +473,8 @@ def main():
         if not todo:
             break
         for job in todo:
+            if job['fmt'] != 'story' and job['qid'] in posted:
+                continue
             try:
                 jpg = draw(job)
             except Exception as e:
@@ -496,6 +500,8 @@ def main():
             extra = '&slides=%d' % len(slides) if len(slides) > 1 else ''
             st, body = call('/api/writer/ig/post?qid=%s&fmt=%s%s' % (q, job['fmt'], extra), token, slides[0])
             log(job['qid'], job['fmt'], st, body[:300])
+            if st == 200 and job['fmt'] != 'story':
+                posted.add(job['qid'])
         if dry:
             break
         time.sleep(5)
