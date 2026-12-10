@@ -377,7 +377,7 @@ def draw(job):
         img = Image.open(io.BytesIO(fetch('/img/news/cat-%s.jpg' % job['cat']))).convert('RGB')
     cv = Image.new('RGB', (W, H), COL['bg'])
     d = ImageDraw.Draw(cv)
-    ih = round(W * 9 / 16) if video else IMG_H  # a video thumbnail is shown whole (its text must not be cut)
+    ih = round(W * 9 / 16) if (video or not story) else IMG_H  # feed posts: the photo is as tall as a video thumbnail (16:9), so the profile grid is even; a Story news photo is taller
     top = 220 if story and video else 0  # in a Story the thumbnail sits lower, away from Instagram's own header
     px, py = [float(v.rstrip('%')) / 100 for v in (photo.get('pos') or '50% 50%').split()]
     s = max(W / img.width, ih / img.height)
@@ -389,8 +389,8 @@ def draw(job):
         f = font(500, 22)
         cw = min(d.textlength(credit, font=f) + 28, W)
         band = Image.new('RGBA', (int(cw), 40), COL['dark'] + (184,))
-        cv.paste(band, (0, IMG_H - 40), band)
-        d.text((14, IMG_H - 20), credit, font=f, fill=COL['credit'], anchor='lm')
+        cv.paste(band, (0, top + ih - 40), band)
+        d.text((14, top + ih - 20), credit, font=f, fill=COL['credit'], anchor='lm')
     y = top + ih + 56
     tag = 'NEW VIDEO' if video else CAT.get(job['cat'], 'NEWS')
     f = font(700, 28)
@@ -418,8 +418,8 @@ def draw(job):
     for i, l in enumerate(lines[:4]):
         d.text((PAD, ty + i * lh), l, font=f, fill=COL['ink'], anchor='la')
     below = ty + min(len(lines), 4) * lh + 28
-    if video and not story:
-        d.text((PAD, below), 'Watch it now on the BM3 RACING YouTube channel', font=font(500, 34), fill=COL['muted'], anchor='la')
+    if not story:  # what to do next, under the title
+        d.text((PAD, below), 'Watch it now on the BM3 RACING YouTube channel' if video else 'Read the full story at bm3racing.com/news', font=font(500, 34), fill=COL['muted'], anchor='la')
     if story:  # where to see it: the address in a lime box, then "link in bio" (the API cannot add a link sticker)
         addr = 'bm3racing.com/links' if video else 'bm3racing.com/news/' + job['ref']
         by = max(below + 30, H - 470)
