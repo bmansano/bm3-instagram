@@ -385,7 +385,7 @@ def draw(job):
     x0, y0 = (img.width - sw) * px, (img.height - sh) * py
     cv.paste(img.crop((round(x0), round(y0), round(x0 + sw), round(y0 + sh))).resize((W, ih), Image.LANCZOS), (0, top))
     if photo:  # CC licences ask for the credit next to the picture
-        credit = 'Photo: %s · %s · Wikimedia Commons' % (photo['artist'], photo['lic'])
+        credit = 'AI-generated illustration: BM3 RACING' if photo.get('own') else 'Photo: %s · %s · Wikimedia Commons' % (photo['artist'], photo['lic'])
         f = font(500, 22)
         cw = min(d.textlength(credit, font=f) + 28, W)
         band = Image.new('RGBA', (int(cw), 40), COL['dark'] + (184,))
