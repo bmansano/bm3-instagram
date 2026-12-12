@@ -9,7 +9,7 @@ Pause everything with the KV key ig:pause. Needs Pillow (already installed for t
   python tools/ig_auto.py          post what is missing
   python tools/ig_auto.py --dry    only draw the images into the log folder (nothing is posted)
 """
-import io, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import html, http.client, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -453,6 +453,35 @@ def call(path, token, data=None):
         return e.code, e.read().decode('utf-8', 'replace')
 
 
+def sync_videos(token, dry=False):
+    """Sends the channel's latest videos (no Shorts) to the site: YouTube refuses the feed to Cloudflare, where the site runs."""
+    xml = fetch('https://www.youtube.com/feeds/videos.xml?channel_id=UC_12p8IR5QgqUNb73h3A8sg').decode('utf-8')
+    try:
+        known = {v['id'] for v in json.loads(fetch('/api/videos'))['videos']}
+    except Exception:
+        known = set()
+    out = []
+    for e in xml.split('<entry>')[1:]:
+        vid, title, pub = (re.search(p, e).group(1) for p in (r'<yt:videoId>([\w-]{11})<', r'<title>([^<]+)</title>', r'<published>([^<]+)<'))
+        if vid not in known:
+            c = http.client.HTTPSConnection('www.youtube.com', timeout=30)
+            c.request('HEAD', '/shorts/' + vid, headers={'user-agent': UA})
+            r = c.getresponse()
+            c.close()
+            if r.status == 200:
+                continue  # a Short; a regular video is redirected to /watch
+            if '/watch' not in (r.getheader('location') or ''):
+                raise RuntimeError('Shorts check of %s: HTTP %s' % (vid, r.status))  # unsure: keep the saved list
+        out.append({'id': vid, 'title': html.unescape(title), 'published': pub})
+        if len(out) == 10:
+            break
+    if dry:
+        return log('videos (dry):', [v['id'] for v in out])
+    st, body = call('/api/writer/videos', token, json.dumps({'videos': out}).encode())
+    if st != 200 or json.loads(body)['changed']:
+        log('video list', st, body[:200])
+
+
 def main():
     dry = '--dry' in sys.argv
     token = (os.environ.get('BM3_WRITER_TOKEN') or open(TOKEN_FILE, encoding='utf-8').read()).strip()
@@ -463,6 +492,10 @@ def main():
         f1_results.run(token, dry=dry, log=log)
     except Exception as e:
         log('results check failed:', repr(e))
+    try:  # before the queue, so a new video is posted in this same run
+        sync_videos(token, dry)
+    except Exception as e:
+        log('video list failed:', repr(e))
     posted = set()  # feed posts made in this run: the site's list can lag ~1 min (KV), so pass 2 must not post them again
     for _ in range(2):  # pass 2 = the Stories frames of the posts made in pass 1
         st, body = call('/api/writer/ig/todo', token)
